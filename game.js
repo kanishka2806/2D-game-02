@@ -34,6 +34,7 @@
 
   // Game state
   let mode = 'title'; // 'title' | 'playing' | 'gameover' | 'victory'
+  let currentLevel = 1; // 1 = Solar Lab 09 (Tutorial), 2 = Abandoned Factory
   let lastTime = 0;
   let elapsedTime = 0;
   let runTime = 0;
@@ -1921,9 +1922,76 @@
     ctx.globalAlpha = 1;
   }
 
+  // Level 2: Abandoned Factory rusty gears & drifting fog
+  const factoryGears = [
+    { x: 640, y: 630, r: 46, teeth: 10, speed: 0.22 },
+    { x: 1250, y: 670, r: 54, teeth: 12, speed: -0.18 },
+    { x: 960, y: 990, r: 38, teeth: 8, speed: 0.3 },
+    { x: 320, y: 840, r: 42, teeth: 9, speed: -0.12 },
+    { x: 1620, y: 520, r: 48, teeth: 11, speed: 0.14 }
+  ];
+
+  const fogClouds = Array.from({ length: 14 }, (_, i) => ({
+    x: (i * 193) % WORLD_W,
+    y: (i * 137) % WORLD_H,
+    r: 190 + (i % 4) * 65,
+    speed: 14 + (i % 3) * 8,
+    alpha: 0.08 + (i % 3) * 0.03
+  }));
+
+  function drawFactoryDetails() {
+    if (currentLevel !== 2) return;
+
+    // Rotating & jammed rusty gears embedded in the factory floor
+    for (const g of factoryGears) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(elapsedTime * g.speed);
+      ctx.fillStyle = '#332219';
+      ctx.strokeStyle = '#6e4529';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      for (let t = 0; t < g.teeth; t++) {
+        const a = (t / g.teeth) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = '#4a2f1f';
+        ctx.fillRect(g.r - 4, -6, 12, 12);
+        ctx.restore();
+      }
+
+      ctx.fillStyle = '#14171a';
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawAtmosphericFog(offsetX, offsetY) {
+    if (currentLevel !== 2) return;
+    ctx.save();
+    for (const f of fogClouds) {
+      const fx = ((f.x + elapsedTime * f.speed) % (WORLD_W + 300)) - 150 + offsetX;
+      const fy = f.y + offsetY;
+      const grad = ctx.createRadialGradient(fx, fy, 15, fx, fy, f.r);
+      grad.addColorStop(0, `rgba(115, 130, 145, ${f.alpha})`);
+      grad.addColorStop(1, 'rgba(20, 26, 32, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fx, fy, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawLighting(offsetX, offsetY) {
     lctx.globalCompositeOperation = 'source-over';
-    lctx.fillStyle = 'rgba(4, 6, 9, 0.92)';
+    lctx.fillStyle = currentLevel === 2 ? 'rgba(3, 5, 8, 0.96)' : 'rgba(4, 6, 9, 0.92)';
     lctx.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
 
     lctx.globalCompositeOperation = 'destination-out';
@@ -2054,6 +2122,7 @@
     ctx.translate(offsetX, offsetY);
 
     drawFloor();
+    drawFactoryDetails();
     drawBrokenWindowsAndGlass();
     drawExitDoor();
     drawWalls();
@@ -2069,6 +2138,7 @@
     ctx.restore();
 
     drawLighting(offsetX, offsetY);
+    drawAtmosphericFog(offsetX, offsetY);
     drawWindWarningOverlay();
   }
 
@@ -2127,9 +2197,18 @@
     });
   }
 
-  function startGame() {
+  function startGame(level = currentLevel) {
+    currentLevel = level;
     audio.init();
     resetGame();
+    if (currentLevel === 2) {
+      parabolicMirrors[0].rotation = 20;
+      parabolicMirrors[1].rotation = 115;
+      parabolicMirrors[2].rotation = 225;
+      solarReceiver.charge = 0;
+      solarReceiver.powered = false;
+      showToast('LEVEL 2: Abandoned Factory — Stronger fog & wind gusts.', 3.8);
+    }
     mode = 'playing';
     titleScreen.classList.add('hidden');
     gameoverScreen.classList.add('hidden');
@@ -2138,9 +2217,13 @@
     damageFlash.style.opacity = '0';
   }
 
-  startBtn.addEventListener('click', startGame);
-  retryBtn.addEventListener('click', startGame);
-  playAgainBtn.addEventListener('click', startGame);
+  startBtn.addEventListener('click', () => startGame(1));
+  const startL2Btn = document.getElementById('start-level2-btn');
+  if (startL2Btn) startL2Btn.addEventListener('click', () => startGame(2));
+  const nextLevelBtn = document.getElementById('next-level-btn');
+  if (nextLevelBtn) nextLevelBtn.addEventListener('click', () => startGame(2));
+  retryBtn.addEventListener('click', () => startGame(currentLevel));
+  playAgainBtn.addEventListener('click', () => startGame(currentLevel));
 
   // Init
   resize();
