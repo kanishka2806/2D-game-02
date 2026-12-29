@@ -46,6 +46,7 @@
       </div>
 
       <div class="hud-right">
+        <div id="timer-display" class="timer-badge">TIME 00:00</div>
         <div id="objective-text" class="objective-badge">FIND 3 SOLAR CELLS</div>
         <div id="wind-hud" class="wind-badge">
           <span id="wind-arrow" class="wind-arrow">→</span>
@@ -62,6 +63,12 @@
         <div id="mirror-readout-0" class="mirror-row">M1 <span>ROT 35°</span> <span>TILT 18°</span></div>
         <div id="mirror-readout-1" class="mirror-row">M2 <span>ROT 140°</span> <span>TILT 32°</span></div>
         <div id="mirror-readout-2" class="mirror-row">M3 <span>ROT 255°</span> <span>TILT 24°</span></div>
+        <div class="momentum-group">
+          <div class="momentum-label">CRANK MOMENTUM <span id="momentum-pct">0%</span></div>
+          <div class="bar-track momentum-track">
+            <div id="momentum-bar" class="bar-fill momentum"></div>
+          </div>
+        </div>
       </div>
 
       <div id="interaction-prompt" class="hidden"></div>

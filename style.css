@@ -184,6 +184,19 @@ html, body {
   box-shadow: 0 0 12px rgba(72, 199, 116, 0.25);
 }
 
+.timer-badge {
+  padding: 5px 12px;
+  font-size: 13px;
+  letter-spacing: 1.8px;
+  font-weight: 800;
+  color: #f08a7e;
+  background: rgba(18, 10, 10, 0.88);
+  border: 1px solid rgba(217, 70, 70, 0.45);
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px rgba(217, 70, 70, 0.35);
+}
+
 .wind-badge {
   display: flex;
   align-items: center;
@@ -445,6 +458,33 @@ html, body {
 .mirror-row.active {
   color: var(--amber);
   font-weight: 700;
+}
+
+.momentum-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.momentum-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  letter-spacing: 1.1px;
+  color: var(--muted);
+  font-weight: 700;
+  margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.momentum-track {
+  width: 100%;
+  height: 7px;
+}
+
+.bar-fill.momentum {
+  width: 0%;
+  background: linear-gradient(90deg, #b5652c, #f5b041, #ffe8a3);
 }
 
 .hidden {

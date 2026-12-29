@@ -790,6 +790,7 @@
   }
 
   function updateMirrorHud() {
+    let maxMomentum = 0;
     parabolicMirrors.forEach((m, i) => {
       const el = document.getElementById(`mirror-readout-${i}`);
       if (!el) return;
@@ -797,7 +798,17 @@
       const tilt = Math.round(m.tilt);
       el.innerHTML = `${m.id} <span>ROT ${rot}°</span> <span>TILT ${tilt}°</span>`;
       el.classList.toggle('active', i === activeMirrorIndex);
+      const mom = Math.min(100, (Math.abs(m.rotVel) / 105) * 100);
+      if (mom > maxMomentum) maxMomentum = mom;
     });
+
+    const mBar = document.getElementById('momentum-bar');
+    const mPct = document.getElementById('momentum-pct');
+    if (mBar && mPct) {
+      const pct = Math.round(maxMomentum);
+      mBar.style.width = `${pct}%`;
+      mPct.textContent = `${pct}%`;
+    }
   }
 
   function updateMirrors(dt) {
@@ -1085,6 +1096,13 @@
     batteryBar.style.width = `${Math.max(0, player.battery)}%`;
     batteryBar.classList.toggle('low', player.battery < 28);
     staminaBar.style.width = `${Math.max(0, player.stamina)}%`;
+
+    const timerEl = document.getElementById('timer-display');
+    if (timerEl) {
+      const mins = Math.floor(runTime / 60).toString().padStart(2, '0');
+      const secs = Math.floor(runTime % 60).toString().padStart(2, '0');
+      timerEl.textContent = `TIME ${mins}:${secs}`;
+    }
 
     if (player.cellsCollected >= 3) {
       objectiveText.textContent = 'ESCAPE: SOUTH AIRLOCK';
