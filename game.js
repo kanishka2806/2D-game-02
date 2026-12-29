@@ -547,6 +547,7 @@
       solarReceiver.charge = Math.min(100, solarReceiver.charge + 38 * dt);
       if (solarReceiver.charge >= 100 && !solarReceiver.powered) {
         solarReceiver.powered = true;
+        tutorialProgress.poweredReceiver = true;
         audio.playPickup(true);
         emitSparks(solarReceiver.x, solarReceiver.y, 24);
         showToast('SOLAR RECEIVER ACTIVATED! Energy fully restored.', 4.2);
@@ -789,6 +790,31 @@
     ctx.restore();
   }
 
+  // Interactive tutorial progress tracking
+  const tutorialProgress = {
+    moved: false,
+    nearMirror: false,
+    rotated: false,
+    tilted: false,
+    usedSwitch: false,
+    poweredReceiver: false
+  };
+
+  function updateTutorialHud() {
+    const map = [
+      ['tut-move', tutorialProgress.moved],
+      ['tut-mirror', tutorialProgress.nearMirror],
+      ['tut-rotate', tutorialProgress.rotated],
+      ['tut-tilt', tutorialProgress.tilted],
+      ['tut-switch', tutorialProgress.usedSwitch],
+      ['tut-receiver', tutorialProgress.poweredReceiver]
+    ];
+    for (const [id, done] of map) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('done', done);
+    }
+  }
+
   function updateMirrorHud() {
     let maxMomentum = 0;
     parabolicMirrors.forEach((m, i) => {
@@ -839,10 +865,11 @@
       let tiltInput = 0;
 
       if (i === activeMirrorIndex) {
-        if (keys.has('KeyQ') || keys.has('BracketLeft')) rotInput -= 1;
-        if (keys.has('KeyR') || keys.has('BracketRight')) rotInput += 1;
-        if (keys.has('KeyZ')) tiltInput -= 1;
-        if (keys.has('KeyX')) tiltInput += 1;
+        tutorialProgress.nearMirror = true;
+        if (keys.has('KeyQ') || keys.has('BracketLeft')) { rotInput -= 1; tutorialProgress.rotated = true; }
+        if (keys.has('KeyR') || keys.has('BracketRight')) { rotInput += 1; tutorialProgress.rotated = true; }
+        if (keys.has('KeyZ')) { tiltInput -= 1; tutorialProgress.tilted = true; }
+        if (keys.has('KeyX')) { tiltInput += 1; tutorialProgress.tilted = true; }
       }
 
       // Accelerate when cranking, decelerate smoothly with momentum/friction
@@ -1198,6 +1225,7 @@
     // Interactive +45° mechanical mirror switch
     if (Math.hypot(player.x - mirrorSwitch.x, player.y - mirrorSwitch.y) < 62) {
       mirrorSwitch.flipped = !mirrorSwitch.flipped;
+      tutorialProgress.usedSwitch = true;
       audio.playSwitchClank();
       emitSparks(mirrorSwitch.x, mirrorSwitch.y, 10);
       for (const m of parabolicMirrors) {
@@ -1352,6 +1380,7 @@
     moveWithCollisions(player, player.vx * dt, player.vy * dt);
 
     if (moving) {
+      tutorialProgress.moved = true;
       player.stepTimer -= dt;
       if (player.stepTimer <= 0) {
         audio.playStep(sprinting);
@@ -1479,6 +1508,7 @@
     updateWind(dt);
     updateMirrors(dt);
     updateSunlightAndReceiver(dt);
+    updateTutorialHud();
 
     // Interaction prompt check
     let promptText = '';
@@ -2081,6 +2111,15 @@
     audio.init();
     audio.setMuted(!audio.muted);
   });
+
+  const tutorialPanel = document.getElementById('tutorial-panel');
+  const tutorialToggle = document.getElementById('tutorial-toggle');
+  if (tutorialToggle && tutorialPanel) {
+    tutorialToggle.addEventListener('click', () => {
+      const collapsed = tutorialPanel.classList.toggle('collapsed');
+      tutorialToggle.textContent = collapsed ? 'SHOW' : 'HIDE';
+    });
+  }
 
   function startGame() {
     audio.init();
