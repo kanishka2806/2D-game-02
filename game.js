@@ -548,11 +548,20 @@
       if (solarReceiver.charge >= 100 && !solarReceiver.powered) {
         solarReceiver.powered = true;
         audio.playPickup(true);
-        emitSparks(solarReceiver.x, solarReceiver.y, 18);
-        showToast('SOLAR RECEIVER CHARGED! Reflected beam aligned.', 4.0);
+        emitSparks(solarReceiver.x, solarReceiver.y, 24);
+        showToast('SOLAR RECEIVER ACTIVATED! Energy fully restored.', 4.2);
       }
     } else if (!solarReceiver.powered) {
       solarReceiver.charge = Math.max(0, solarReceiver.charge - 10 * dt);
+    }
+
+    const rBar = document.getElementById('receiver-bar');
+    const rPct = document.getElementById('receiver-pct');
+    if (rBar && rPct) {
+      const pct = Math.round(solarReceiver.charge);
+      rBar.style.width = `${pct}%`;
+      rBar.classList.toggle('powered', solarReceiver.powered);
+      rPct.textContent = solarReceiver.powered ? 'ACTIVE' : `${pct}%`;
     }
   }
 
@@ -563,6 +572,26 @@
     const chargeRatio = solarReceiver.charge / 100;
 
     ctx.save();
+    // Multi-layered ambient glow as receiver charges/activates
+    const pulse = 0.8 + 0.2 * Math.sin(elapsedTime * 6);
+    if (chargeRatio > 0 || solarReceiver.hit) {
+      const glowRadius = (48 + chargeRatio * 52) * pulse;
+      const glow = ctx.createRadialGradient(rx, ry, 6, rx, ry, glowRadius);
+      if (solarReceiver.powered) {
+        glow.addColorStop(0, 'rgba(156, 247, 191, 0.85)');
+        glow.addColorStop(0.45, 'rgba(72, 199, 116, 0.32)');
+        glow.addColorStop(1, 'rgba(72, 199, 116, 0)');
+      } else {
+        glow.addColorStop(0, `rgba(255, 224, 130, ${0.35 + chargeRatio * 0.5})`);
+        glow.addColorStop(0.5, `rgba(245, 160, 45, ${0.15 + chargeRatio * 0.25})`);
+        glow.addColorStop(1, 'rgba(245, 160, 45, 0)');
+      }
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(rx, ry, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Outer ring
     ctx.fillStyle = '#1e242a';
     ctx.beginPath();

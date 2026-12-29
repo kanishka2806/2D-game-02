@@ -149,6 +149,17 @@ html, body {
   background: linear-gradient(90deg, #2e6e7a, #67d8ef);
 }
 
+.bar-fill.receiver {
+  width: 0%;
+  background: linear-gradient(90deg, #d9822b, #ffe08a);
+  box-shadow: 0 0 8px rgba(245, 176, 65, 0.45);
+}
+
+.bar-fill.receiver.powered {
+  background: linear-gradient(90deg, #2ecc71, #9cf7bf);
+  box-shadow: 0 0 12px rgba(126, 242, 166, 0.75);
+}
+
 .hud-right {
   display: flex;
   flex-direction: column;
