@@ -247,6 +247,24 @@
       osc.start(now);
       osc.stop(now + 0.72);
     },
+    playShadowWarning() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      [62, 66, 186].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = i === 2 ? 'sine' : 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 1.1);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(i === 2 ? 0.06 : 0.04, now + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 1.25);
+      });
+    },
     playSwitchClank() {
       if (!this.ctx || this.muted) return;
       const now = this.ctx.currentTime;
@@ -1096,7 +1114,11 @@
       speedChase: 178,
       investigateTimer: 0,
       waypointIndex: 0,
-      pulse: 0
+      pulse: 0,
+      manifested: true,
+      appearTimer: 12,
+      alpha: 1,
+      warned: false
     };
 
     entity.waypoints = [
@@ -1506,9 +1528,31 @@
     camera.x = Math.max(halfW - 60, Math.min(WORLD_W - halfW + 60, camera.x));
     camera.y = Math.max(halfH - 60, Math.min(WORLD_H - halfH + 60, camera.y));
 
+    // Mysterious shadow creature occasional appearance & stalking cycle
+    entity.appearTimer -= dt;
+    if (entity.appearTimer <= 0) {
+      entity.manifested = !entity.manifested;
+      if (entity.manifested) {
+        entity.appearTimer = 10 + Math.random() * 6;
+        const spawnAng = Math.random() * Math.PI * 2;
+        entity.x = Math.max(80, Math.min(WORLD_W - 80, player.x + Math.cos(spawnAng) * 340));
+        entity.y = Math.max(80, Math.min(WORLD_H - 80, player.y + Math.sin(spawnAng) * 340));
+        entity.warned = false;
+        audio.playShadowWarning();
+        showToast('SOMETHING IS WATCHING YOU...', 2.2);
+      } else {
+        entity.appearTimer = 6 + Math.random() * 5;
+      }
+    }
+    entity.alpha += ((entity.manifested ? 1 : 0.14) - entity.alpha) * Math.min(1, dt * 2.5);
+
     // Update Entity AI
     entity.pulse += dt * 4;
     const distToPlayer = Math.hypot(player.x - entity.x, player.y - entity.y);
+    if (entity.manifested && !entity.warned && distToPlayer < 290) {
+      entity.warned = true;
+      audio.playShadowWarning();
+    }
     const canSee = distToPlayer < (player.flashlightOn ? 390 : 210) &&
       hasLineOfSight(entity.x, entity.y, player.x, player.y);
 
