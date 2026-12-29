@@ -640,13 +640,19 @@
     ctx.restore();
   }
 
-  // Dynamic wind system (direction & strength affecting mirror stability)
+  // Dynamic wind system (unpredictable gusts reducing crank momentum + pre-gust warnings)
   const wind = {
     angle: 0,           // radians
     targetAngle: 0,
     speed: 12,          // km/h
     targetSpeed: 14,
-    timer: 5.5
+    timer: 5.5,
+    warning: false,
+    warningTimer: 0,
+    gustActive: false,
+    gustTimer: 0,
+    nextAngle: 0,
+    nextSpeed: 32
   };
 
   function getCardinalDir(rad) {
@@ -656,21 +662,40 @@
   }
 
   function updateWind(dt) {
-    wind.timer -= dt;
-    if (wind.timer <= 0) {
-      wind.timer = 4.5 + Math.random() * 6;
-      wind.targetAngle = Math.random() * Math.PI * 2;
-      // Vary between calm (6-18), gusty (20-36), and strong storm (38-58)
-      const roll = Math.random();
-      wind.targetSpeed = roll < 0.45 ? 6 + Math.random() * 12 : (roll < 0.8 ? 20 + Math.random() * 16 : 38 + Math.random() * 20);
+    if (wind.warning) {
+      wind.warningTimer -= dt;
+      if (wind.warningTimer <= 0) {
+        wind.warning = false;
+        wind.gustActive = true;
+        wind.gustTimer = 2.8 + Math.random() * 2.4;
+        wind.targetAngle = wind.nextAngle;
+        wind.targetSpeed = wind.nextSpeed;
+        showToast(`GUST HIT: ${Math.round(wind.nextSpeed)} km/h from ${getCardinalDir(wind.nextAngle)}! Crank slowed.`, 2.4);
+      }
+    } else if (wind.gustActive) {
+      wind.gustTimer -= dt;
+      if (wind.gustTimer <= 0) {
+        wind.gustActive = false;
+        wind.targetSpeed = 8 + Math.random() * 10;
+        wind.timer = 4.5 + Math.random() * 5.5;
+      }
+    } else {
+      wind.timer -= dt;
+      if (wind.timer <= 0) {
+        // Queue an unpredictable gust with a 2.2s visual warning before it begins
+        wind.warning = true;
+        wind.warningTimer = 2.2;
+        wind.nextAngle = Math.random() * Math.PI * 2;
+        wind.nextSpeed = 30 + Math.random() * 28;
+      }
     }
 
     // Smoothly interpolate wind angle & speed
     let diff = wind.targetAngle - wind.angle;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    wind.angle += diff * Math.min(1, dt * 0.45);
-    wind.speed += (wind.targetSpeed - wind.speed) * Math.min(1, dt * 0.6);
+    wind.angle += diff * Math.min(1, dt * (wind.gustActive ? 1.6 : 0.45));
+    wind.speed += (wind.targetSpeed - wind.speed) * Math.min(1, dt * (wind.gustActive ? 1.8 : 0.6));
 
     // Update HUD indicator
     const windHud = document.getElementById('wind-hud');
@@ -680,13 +705,59 @@
     if (windHud && windArrow && windDir && windStrength) {
       const deg = (wind.angle * 180) / Math.PI;
       windArrow.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-      windDir.textContent = getCardinalDir(wind.angle);
+      windDir.textContent = getCardinalDir(wind.warning ? wind.nextAngle : wind.angle);
       const kmh = Math.round(wind.speed);
-      const label = kmh >= 36 ? 'STORM' : (kmh >= 20 ? 'GUSTY' : 'CALM');
-      windStrength.textContent = `${kmh} km/h · ${label}`;
-      windHud.classList.toggle('gust', kmh >= 20 && kmh < 36);
-      windHud.classList.toggle('storm', kmh >= 36);
+      const label = wind.warning ? 'INCOMING!' : (kmh >= 36 ? 'STORM' : (kmh >= 20 ? 'GUSTY' : 'CALM'));
+      windStrength.textContent = wind.warning
+        ? `${Math.round(wind.nextSpeed)} km/h · ${label}`
+        : `${kmh} km/h · ${label}`;
+      windHud.classList.toggle('gust', wind.warning || (kmh >= 20 && kmh < 36));
+      windHud.classList.toggle('storm', !wind.warning && kmh >= 36);
     }
+  }
+
+  function drawWindWarningOverlay() {
+    if (!wind.warning && !wind.gustActive) return;
+
+    ctx.save();
+    // Subtle moving wind streaks across the screen during warning/gust
+    const activeAngle = wind.warning ? wind.nextAngle : wind.angle;
+    const streakCount = wind.gustActive ? 22 : 10;
+    const speedMult = wind.gustActive ? 520 : 210;
+    ctx.strokeStyle = wind.warning
+      ? `rgba(245, 190, 80, ${0.14 + 0.12 * Math.sin(elapsedTime * 14)})`
+      : 'rgba(180, 225, 245, 0.22)';
+    ctx.lineWidth = wind.gustActive ? 2 : 1.5;
+
+    for (let i = 0; i < streakCount; i++) {
+      const seed = (i * 197.3) % 1000;
+      const sx = ((seed + elapsedTime * speedMult * Math.cos(activeAngle)) % canvas.width + canvas.width) % canvas.width;
+      const sy = ((i * 73.1 + elapsedTime * speedMult * Math.sin(activeAngle)) % canvas.height + canvas.height) % canvas.height;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + Math.cos(activeAngle) * 44, sy + Math.sin(activeAngle) * 44);
+      ctx.stroke();
+    }
+
+    // Visual warning banner before the unpredictable wind burst begins
+    if (wind.warning) {
+      const blink = 0.65 + 0.35 * Math.sin(elapsedTime * 16);
+      ctx.globalAlpha = blink;
+      ctx.fillStyle = 'rgba(20, 12, 8, 0.88)';
+      ctx.fillRect(canvas.width / 2 - 175, 62, 350, 34);
+      ctx.strokeStyle = '#f5b041';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(canvas.width / 2 - 175, 62, 350, 34);
+      ctx.fillStyle = '#ffe08a';
+      ctx.font = '700 12px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `⚠ WIND GUST INCOMING (${getCardinalDir(wind.nextAngle)} · ${Math.round(wind.nextSpeed)} km/h) — ${wind.warningTimer.toFixed(1)}s`,
+        canvas.width / 2,
+        83
+      );
+    }
+    ctx.restore();
   }
 
   function updateMirrorHud() {
@@ -714,12 +785,13 @@
       }
     }
 
-    const crankAccel = 190;
-    const crankMaxVel = 105;
-    const crankDamping = 2.6;
-    const tiltAccel = 120;
-    const tiltMaxVel = 62;
-    const tiltDamping = 3.1;
+    const gustPenalty = wind.gustActive ? 0.52 : 1.0;
+    const crankAccel = 190 * gustPenalty;
+    const crankMaxVel = 105 * (wind.gustActive ? 0.65 : 1.0);
+    const crankDamping = wind.gustActive ? 5.2 : 2.6;
+    const tiltAccel = 120 * gustPenalty;
+    const tiltMaxVel = 62 * (wind.gustActive ? 0.65 : 1.0);
+    const tiltDamping = wind.gustActive ? 5.6 : 3.1;
 
     for (let i = 0; i < parabolicMirrors.length; i++) {
       const m = parabolicMirrors[i];
@@ -1914,6 +1986,7 @@
     ctx.restore();
 
     drawLighting(offsetX, offsetY);
+    drawWindWarningOverlay();
   }
 
   function loop(ts) {
