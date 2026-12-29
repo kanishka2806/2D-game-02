@@ -416,8 +416,16 @@
 
   function drawMirrorSwitch() {
     const s = mirrorSwitch;
-    const isNear = player && Math.hypot(player.x - s.x, player.y - s.y) < 62;
+    const distToPlayer = player ? Math.hypot(player.x - s.x, player.y - s.y) : 999;
+    const isNear = distToPlayer < 62;
+    const angToSwitch = player ? Math.atan2(s.y - player.y, s.x - player.x) : 0;
+    let angDiff = player ? Math.abs(angToSwitch - player.angle) : Math.PI;
+    if (angDiff > Math.PI) angDiff = Math.PI * 2 - angDiff;
+    const litByFlashlight = player && player.flashlightOn && player.battery > 0 && distToPlayer < 420 && angDiff < 0.45;
+    const revealAlpha = (isNear || litByFlashlight) ? 1 : 0.22;
+
     ctx.save();
+    ctx.globalAlpha = revealAlpha;
     ctx.translate(s.x, s.y);
 
     // Base plate
@@ -2282,8 +2290,10 @@
       lctx.fill();
 
       if (player.flashlightOn && player.battery > 0) {
-        const lowFlicker = player.battery < 22 && Math.sin(elapsedTime * 34) > 0.45 ? 0.35 : 1;
-        const coneLen = 430 * lowFlicker;
+        // Subtle horror micro-flicker (more intense when battery is low)
+        const eerieBlink = Math.sin(elapsedTime * 19) > 0.965 ? 0.48 : 1;
+        const lowFlicker = player.battery < 25 && Math.sin(elapsedTime * 34) > 0.42 ? 0.32 : 1;
+        const coneLen = 430 * lowFlicker * eerieBlink;
         const spread = 0.42;
         const grad = lctx.createRadialGradient(px, py, 12, px, py, coneLen);
         grad.addColorStop(0, 'rgba(0,0,0,1)');
