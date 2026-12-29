@@ -434,9 +434,13 @@
     ctx.restore();
   }
 
-  // Sunlight source (west broken skylight) & Solar Receiver target
+  // Sunlight source (west broken skylight) & 3 Solar Receiver targets
   const sunSource = { x: 40, y: 690, dx: 1, dy: 0 };
-  const solarReceiver = { x: 960, y: 425, r: 26, charge: 0, powered: false, hit: false };
+  const solarReceivers = [
+    { id: 'R1', x: 960, y: 425, r: 26, charge: 0, powered: false, hit: false },
+    { id: 'R2', x: 1710, y: 650, r: 26, charge: 0, powered: false, hit: false },
+    { id: 'R3', x: 140, y: 820, r: 26, charge: 0, powered: false, hit: false }
+  ];
   let beamSegments = [];
 
   function rayRectIntersect(ox, oy, dx, dy, rx, ry, rw, rh) {
@@ -467,7 +471,7 @@
 
   function traceSunlightBeam() {
     beamSegments = [];
-    solarReceiver.hit = false;
+    for (const r of solarReceivers) r.hit = false;
 
     let ox = sunSource.x;
     let oy = sunSource.y;
@@ -502,12 +506,14 @@
         }
       }
 
-      // Solar receiver
-      const rt = rayCircleIntersect(ox, oy, dx, dy, solarReceiver.x, solarReceiver.y, solarReceiver.r);
-      if (rt !== null && rt < bestT) {
-        bestT = rt;
-        hitType = 'receiver';
-        hitObj = solarReceiver;
+      // Solar receivers (R1, R2, R3)
+      for (const rec of solarReceivers) {
+        const rt = rayCircleIntersect(ox, oy, dx, dy, rec.x, rec.y, rec.r);
+        if (rt !== null && rt < bestT) {
+          bestT = rt;
+          hitType = 'receiver';
+          hitObj = rec;
+        }
       }
 
       const ex = ox + dx * bestT;
@@ -515,7 +521,7 @@
       beamSegments.push({ x1: ox, y1: oy, x2: ex, y2: ey, hitType });
 
       if (hitType === 'receiver') {
-        solarReceiver.hit = true;
+        hitObj.hit = true;
         break;
       } else if (hitType === 'mirror') {
         // Reflect ray using mirror's normal from its rotation angle
@@ -544,94 +550,103 @@
 
   function updateSunlightAndReceiver(dt) {
     traceSunlightBeam();
-    if (solarReceiver.hit) {
-      solarReceiver.charge = Math.min(100, solarReceiver.charge + 38 * dt);
-      if (solarReceiver.charge >= 100 && !solarReceiver.powered) {
-        solarReceiver.powered = true;
-        tutorialProgress.poweredReceiver = true;
-        audio.playAirlock();
-        emitSparks(solarReceiver.x, solarReceiver.y, 28);
-        mode = 'victory';
-        hud.classList.add('hidden');
-        victoryScreen.classList.remove('hidden');
-        const mins = Math.floor(runTime / 60);
-        const secs = Math.floor(runTime % 60).toString().padStart(2, '0');
-        victoryStats.textContent = `Tutorial Level Complete! You aligned all 3 parabolic mirrors and charged the Solar Receiver to 100% in ${mins}:${secs}.`;
-      }
-    } else if (!solarReceiver.powered) {
-      solarReceiver.charge = Math.max(0, solarReceiver.charge - 10 * dt);
-    }
+    let poweredCount = 0;
 
-    const rBar = document.getElementById('receiver-bar');
-    const rPct = document.getElementById('receiver-pct');
-    if (rBar && rPct) {
-      const pct = Math.round(solarReceiver.charge);
-      rBar.style.width = `${pct}%`;
-      rBar.classList.toggle('powered', solarReceiver.powered);
-      rPct.textContent = solarReceiver.powered ? 'ACTIVE' : `${pct}%`;
+    solarReceivers.forEach((rec, i) => {
+      if (rec.hit) {
+        rec.charge = Math.min(100, rec.charge + 38 * dt);
+        if (rec.charge >= 100 && !rec.powered) {
+          rec.powered = true;
+          if (i === 0) tutorialProgress.poweredReceiver = true;
+          audio.playPickup(true);
+          emitSparks(rec.x, rec.y, 22);
+          showToast(`RECEIVER ${rec.id} ACTIVATED! (${solarReceivers.filter(r => r.powered).length}/3)`, 3.2);
+        }
+      } else if (!rec.powered) {
+        rec.charge = Math.max(0, rec.charge - 8 * dt);
+      }
+
+      if (rec.powered) poweredCount++;
+
+      const rBar = document.getElementById(`receiver-bar-${i}`);
+      const rPct = document.getElementById(`receiver-pct-${i}`);
+      if (rBar && rPct) {
+        const pct = Math.round(rec.charge);
+        rBar.style.width = `${pct}%`;
+        rBar.classList.toggle('powered', rec.powered);
+        rPct.textContent = rec.powered ? 'ACTIVE' : `${pct}%`;
+      }
+    });
+
+    if (poweredCount === solarReceivers.length && mode === 'playing') {
+      audio.playAirlock();
+      mode = 'victory';
+      hud.classList.add('hidden');
+      victoryScreen.classList.remove('hidden');
+      const mins = Math.floor(runTime / 60);
+      const secs = Math.floor(runTime % 60).toString().padStart(2, '0');
+      victoryStats.textContent = `Level ${currentLevel} Complete! All 3 Solar Receivers (R1, R2, R3) activated in ${mins}:${secs}.`;
     }
   }
 
   function drawSunlightAndReceiver() {
-    // Solar receiver coil
-    const rx = solarReceiver.x;
-    const ry = solarReceiver.y;
-    const chargeRatio = solarReceiver.charge / 100;
-
-    ctx.save();
-    // Multi-layered ambient glow as receiver charges/activates
     const pulse = 0.8 + 0.2 * Math.sin(elapsedTime * 6);
-    if (chargeRatio > 0 || solarReceiver.hit) {
-      const glowRadius = (48 + chargeRatio * 52) * pulse;
-      const glow = ctx.createRadialGradient(rx, ry, 6, rx, ry, glowRadius);
-      if (solarReceiver.powered) {
-        glow.addColorStop(0, 'rgba(156, 247, 191, 0.85)');
-        glow.addColorStop(0.45, 'rgba(72, 199, 116, 0.32)');
-        glow.addColorStop(1, 'rgba(72, 199, 116, 0)');
-      } else {
-        glow.addColorStop(0, `rgba(255, 224, 130, ${0.35 + chargeRatio * 0.5})`);
-        glow.addColorStop(0.5, `rgba(245, 160, 45, ${0.15 + chargeRatio * 0.25})`);
-        glow.addColorStop(1, 'rgba(245, 160, 45, 0)');
+
+    for (const rec of solarReceivers) {
+      const rx = rec.x;
+      const ry = rec.y;
+      const chargeRatio = rec.charge / 100;
+
+      ctx.save();
+      if (chargeRatio > 0 || rec.hit) {
+        const glowRadius = (44 + chargeRatio * 48) * pulse;
+        const glow = ctx.createRadialGradient(rx, ry, 6, rx, ry, glowRadius);
+        if (rec.powered) {
+          glow.addColorStop(0, 'rgba(156, 247, 191, 0.85)');
+          glow.addColorStop(0.45, 'rgba(72, 199, 116, 0.32)');
+          glow.addColorStop(1, 'rgba(72, 199, 116, 0)');
+        } else {
+          glow.addColorStop(0, `rgba(255, 224, 130, ${0.35 + chargeRatio * 0.5})`);
+          glow.addColorStop(0.5, `rgba(245, 160, 45, ${0.15 + chargeRatio * 0.25})`);
+          glow.addColorStop(1, 'rgba(245, 160, 45, 0)');
+        }
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(rx, ry, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = glow;
+
+      ctx.fillStyle = '#1e242a';
       ctx.beginPath();
-      ctx.arc(rx, ry, glowRadius, 0, Math.PI * 2);
+      ctx.arc(rx, ry, rec.r + 4, 0, Math.PI * 2);
       ctx.fill();
-    }
-
-    // Outer ring
-    ctx.fillStyle = '#1e242a';
-    ctx.beginPath();
-    ctx.arc(rx, ry, solarReceiver.r + 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = solarReceiver.powered ? '#7ef2a6' : (solarReceiver.hit ? '#ffe08a' : '#7a5233');
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // Charge arc
-    if (chargeRatio > 0) {
-      ctx.strokeStyle = solarReceiver.powered ? '#7ef2a6' : '#f5b041';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(rx, ry, solarReceiver.r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+      ctx.strokeStyle = rec.powered ? '#7ef2a6' : (rec.hit ? '#ffe08a' : '#7a5233');
+      ctx.lineWidth = 3;
       ctx.stroke();
+
+      if (chargeRatio > 0) {
+        ctx.strokeStyle = rec.powered ? '#7ef2a6' : '#f5b041';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(rx, ry, rec.r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = rec.powered ? '#9cf7bf' : (rec.hit ? '#ffd873' : '#2d3a45');
+      ctx.beginPath();
+      ctx.arc(rx, ry, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = rec.powered ? '#9cf7bf' : '#e0c07a';
+      ctx.font = '700 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        rec.powered ? `${rec.id} ACTIVE` : `${rec.id} ${Math.round(rec.charge)}%`,
+        rx,
+        ry - rec.r - 14
+      );
+      ctx.restore();
     }
-
-    // Core lens
-    ctx.fillStyle = solarReceiver.powered ? '#9cf7bf' : (solarReceiver.hit ? '#ffd873' : '#2d3a45');
-    ctx.beginPath();
-    ctx.arc(rx, ry, 11, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = solarReceiver.powered ? '#9cf7bf' : '#e0c07a';
-    ctx.font = '700 10px "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      solarReceiver.powered ? 'RECEIVER POWERED' : `RECEIVER ${Math.round(solarReceiver.charge)}%`,
-      rx,
-      ry - solarReceiver.r - 14
-    );
-    ctx.restore();
 
     // Realistic multi-layer sunlight beam
     if (beamSegments.length === 0) return;
@@ -2205,9 +2220,12 @@
       parabolicMirrors[0].rotation = 20;
       parabolicMirrors[1].rotation = 115;
       parabolicMirrors[2].rotation = 225;
-      solarReceiver.charge = 0;
-      solarReceiver.powered = false;
-      showToast('LEVEL 2: Abandoned Factory — Stronger fog & wind gusts.', 3.8);
+      showToast('LEVEL 2: Abandoned Factory — Activate R1, R2, and R3.', 3.8);
+    }
+    for (const rec of solarReceivers) {
+      rec.charge = 0;
+      rec.powered = false;
+      rec.hit = false;
     }
     mode = 'playing';
     titleScreen.classList.add('hidden');
