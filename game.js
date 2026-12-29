@@ -414,6 +414,52 @@
   // Interactive mechanical switch: rotates all mirror panels exactly +45 degrees
   const mirrorSwitch = { x: 805, y: 650, flipped: false, leverPos: -1 };
 
+  // Three sequential electrical switches (must be activated in order: 1 -> 2 -> 3)
+  const seqSwitches = [
+    { id: 'S1', order: 1, x: 360, y: 540, active: false },
+    { id: 'S2', order: 2, x: 1090, y: 640, active: false },
+    { id: 'S3', order: 3, x: 1580, y: 560, active: false }
+  ];
+  let nextSwitchOrder = 1;
+  let machineryRestored = false;
+
+  function drawSeqSwitches() {
+    for (const sw of seqSwitches) {
+      const dist = player ? Math.hypot(player.x - sw.x, player.y - sw.y) : 999;
+      const isNear = dist < 58;
+      ctx.save();
+      ctx.translate(sw.x, sw.y);
+
+      // Glow when active
+      if (sw.active) {
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 30);
+        g.addColorStop(0, 'rgba(126, 242, 166, 0.7)');
+        g.addColorStop(1, 'rgba(126, 242, 166, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = sw.active ? '#1d3a2c' : '#26201c';
+      ctx.strokeStyle = sw.active ? '#7ef2a6' : (isNear ? '#f5b041' : '#7a5233');
+      ctx.lineWidth = isNear || sw.active ? 2.5 : 2;
+      ctx.fillRect(-14, -18, 28, 36);
+      ctx.strokeRect(-14, -18, 28, 36);
+
+      ctx.fillStyle = sw.active ? '#7ef2a6' : '#c95b3c';
+      ctx.beginPath();
+      ctx.arc(0, sw.active ? -7 : 7, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = sw.active ? '#9cf7bf' : '#e0c07a';
+      ctx.font = '700 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${sw.id} [${sw.order}]`, 0, -24);
+      ctx.restore();
+    }
+  }
+
   function drawMirrorSwitch() {
     const s = mirrorSwitch;
     const distToPlayer = player ? Math.hypot(player.x - s.x, player.y - s.y) : 999;
@@ -1336,6 +1382,34 @@
       return;
     }
 
+    // Sequential electrical switches (1 -> 2 -> 3) to restore factory solar machinery
+    for (const sw of seqSwitches) {
+      if (!sw.active && Math.hypot(player.x - sw.x, player.y - sw.y) < 58) {
+        if (sw.order === nextSwitchOrder) {
+          sw.active = true;
+          nextSwitchOrder++;
+          audio.playSwitchClank();
+          emitSparks(sw.x, sw.y, 12);
+          if (nextSwitchOrder > seqSwitches.length) {
+            machineryRestored = true;
+            audio.playAirlock();
+            showToast('SOLAR MACHINERY RESTORED! Sequence 1→2→3 complete.', 4.2);
+          } else {
+            showToast(`SWITCH ${sw.id} ON (${sw.order}/3). Next: S${nextSwitchOrder}.`, 2.4);
+          }
+        } else {
+          // Wrong sequence — reset switches with sparks
+          audio.playSpark();
+          screenShake = Math.max(screenShake, 5);
+          emitSparks(sw.x, sw.y, 14);
+          for (const resetSw of seqSwitches) resetSw.active = false;
+          nextSwitchOrder = 1;
+          showToast('WRONG SEQUENCE! Breakers tripped — reset to S1.', 2.8);
+        }
+        return;
+      }
+    }
+
     // Pick up solar cells
     for (const c of cells) {
       if (!c.collected && Math.hypot(player.x - c.x, player.y - c.y) < 56) {
@@ -1634,7 +1708,13 @@
 
     // Interaction prompt check
     let promptText = '';
-    if (Math.hypot(player.x - mirrorSwitch.x, player.y - mirrorSwitch.y) < 62) {
+    for (const sw of seqSwitches) {
+      if (!sw.active && Math.hypot(player.x - sw.x, player.y - sw.y) < 58) {
+        promptText = `[E] FLIP ${sw.id} (SEQUENCE ${sw.order}/3)`;
+        break;
+      }
+    }
+    if (!promptText && Math.hypot(player.x - mirrorSwitch.x, player.y - mirrorSwitch.y) < 62) {
       promptText = '[E] PULL SWITCH (ROTATE MIRRORS +45°)';
     } else if (activeMirrorIndex !== -1) {
       const m = parabolicMirrors[activeMirrorIndex];
@@ -2155,11 +2235,11 @@
   }
 
   function drawFactoryDetails() {
-    // Rotating & jammed rusty gears embedded in the floor (visible in all levels)
+    // Rotating & jammed rusty gears embedded in the floor (faster when machinery is restored)
     for (const g of factoryGears) {
       ctx.save();
       ctx.translate(g.x, g.y);
-      ctx.rotate(elapsedTime * g.speed);
+      ctx.rotate(elapsedTime * g.speed * (machineryRestored ? 3.2 : 1));
       ctx.fillStyle = '#332219';
       ctx.strokeStyle = '#6e4529';
       ctx.lineWidth = 3;
@@ -2346,6 +2426,7 @@
     drawEnvHazards();
     drawMirrors();
     drawMirrorSwitch();
+    drawSeqSwitches();
     drawSunlightAndReceiver();
     drawPickups();
     if (entity) drawEntity();
