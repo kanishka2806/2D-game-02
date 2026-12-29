@@ -353,11 +353,11 @@
   // Exit Airlock
   const exitDoor = { x: 890, y: 1210, w: 140, h: 32 };
 
-  // Three interactive parabolic mirrors (tilt & rotate)
+  // Three interactive parabolic mirrors (momentum-based mechanical crank)
   const parabolicMirrors = [
-    { id: 'M1', x: 420, y: 690, r: 28, rotation: 35, tilt: 18 },
-    { id: 'M2', x: 960, y: 760, r: 28, rotation: 140, tilt: 32 },
-    { id: 'M3', x: 1500, y: 650, r: 28, rotation: 255, tilt: 24 }
+    { id: 'M1', x: 420, y: 690, r: 28, rotation: 35, tilt: 18, rotVel: 0, tiltVel: 0, crankAngle: 0 },
+    { id: 'M2', x: 960, y: 760, r: 28, rotation: 140, tilt: 32, rotVel: 0, tiltVel: 0, crankAngle: 0 },
+    { id: 'M3', x: 1500, y: 650, r: 28, rotation: 255, tilt: 24, rotVel: 0, tiltVel: 0, crankAngle: 0 }
   ];
   let activeMirrorIndex = -1;
 
@@ -593,14 +593,46 @@
       }
     }
 
-    if (activeMirrorIndex !== -1) {
-      const m = parabolicMirrors[activeMirrorIndex];
-      const rotSpeed = 68;
-      const tiltSpeed = 42;
-      if (keys.has('KeyQ') || keys.has('BracketLeft')) m.rotation = (m.rotation - rotSpeed * dt + 360) % 360;
-      if (keys.has('KeyR') || keys.has('BracketRight')) m.rotation = (m.rotation + rotSpeed * dt) % 360;
-      if (keys.has('KeyZ')) m.tilt = Math.max(0, m.tilt - tiltSpeed * dt);
-      if (keys.has('KeyX')) m.tilt = Math.min(85, m.tilt + tiltSpeed * dt);
+    const crankAccel = 190;
+    const crankMaxVel = 105;
+    const crankDamping = 2.6;
+    const tiltAccel = 120;
+    const tiltMaxVel = 62;
+    const tiltDamping = 3.1;
+
+    for (let i = 0; i < parabolicMirrors.length; i++) {
+      const m = parabolicMirrors[i];
+      let rotInput = 0;
+      let tiltInput = 0;
+
+      if (i === activeMirrorIndex) {
+        if (keys.has('KeyQ') || keys.has('BracketLeft')) rotInput -= 1;
+        if (keys.has('KeyR') || keys.has('BracketRight')) rotInput += 1;
+        if (keys.has('KeyZ')) tiltInput -= 1;
+        if (keys.has('KeyX')) tiltInput += 1;
+      }
+
+      // Accelerate when cranking, decelerate smoothly with momentum/friction
+      if (rotInput !== 0) {
+        m.rotVel = Math.max(-crankMaxVel, Math.min(crankMaxVel, m.rotVel + rotInput * crankAccel * dt));
+      } else {
+        m.rotVel *= Math.exp(-crankDamping * dt);
+        if (Math.abs(m.rotVel) < 0.35) m.rotVel = 0;
+      }
+
+      if (tiltInput !== 0) {
+        m.tiltVel = Math.max(-tiltMaxVel, Math.min(tiltMaxVel, m.tiltVel + tiltInput * tiltAccel * dt));
+      } else {
+        m.tiltVel *= Math.exp(-tiltDamping * dt);
+        if (Math.abs(m.tiltVel) < 0.25) m.tiltVel = 0;
+      }
+
+      m.rotation = (m.rotation + m.rotVel * dt + 360) % 360;
+      m.tilt = Math.max(0, Math.min(85, m.tilt + m.tiltVel * dt));
+      if (m.tilt === 0 || m.tilt === 85) m.tiltVel = 0;
+
+      // Spin mechanical crank wheel in proportion to angular momentum
+      m.crankAngle += (m.rotVel * 0.085 + m.tiltVel * 0.05) * dt;
     }
 
     updateMirrorHud();
@@ -662,6 +694,44 @@
       ctx.font = '700 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(`${m.id}  ${rotText}° / T:${tiltText}°`, m.x, m.y - m.r - 8);
+
+      // Animated momentum-based mechanical crank beside the mirror
+      const cx = m.x + m.r + 14;
+      const cy = m.y + 8;
+      const spinning = Math.abs(m.rotVel) > 1 || Math.abs(m.tiltVel) > 1;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(m.crankAngle);
+      // Crank gear housing
+      ctx.fillStyle = '#251e1a';
+      ctx.strokeStyle = isNear || spinning ? '#f5b041' : '#6f4c30';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Rotating spokes
+      ctx.strokeStyle = '#9e724a';
+      ctx.lineWidth = 1.5;
+      for (let s = 0; s < 3; s++) {
+        const sa = (s * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(sa) * 10, Math.sin(sa) * 10);
+        ctx.stroke();
+      }
+      // Crank handle arm & knob
+      ctx.strokeStyle = '#c49664';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(13, 0);
+      ctx.stroke();
+      ctx.fillStyle = isNear || spinning ? '#ffe08a' : '#b5652c';
+      ctx.beginPath();
+      ctx.arc(13, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
 
