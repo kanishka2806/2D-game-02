@@ -361,6 +361,213 @@
   ];
   let activeMirrorIndex = -1;
 
+  // Sunlight source (west broken skylight) & Solar Receiver target
+  const sunSource = { x: 40, y: 690, dx: 1, dy: 0 };
+  const solarReceiver = { x: 960, y: 425, r: 26, charge: 0, powered: false, hit: false };
+  let beamSegments = [];
+
+  function rayRectIntersect(ox, oy, dx, dy, rx, ry, rw, rh) {
+    const invX = dx !== 0 ? 1 / dx : Infinity;
+    const invY = dy !== 0 ? 1 / dy : Infinity;
+    let t1 = (rx - ox) * invX;
+    let t2 = (rx + rw - ox) * invX;
+    let t3 = (ry - oy) * invY;
+    let t4 = (ry + rh - oy) * invY;
+    const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4));
+    const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4));
+    if (tmax < 0 || tmin > tmax) return null;
+    return tmin > 0.5 ? tmin : (tmax > 0.5 ? tmax : null);
+  }
+
+  function rayCircleIntersect(ox, oy, dx, dy, cx, cy, cr) {
+    const fx = ox - cx;
+    const fy = oy - cy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - cr * cr;
+    let disc = b * b - 4 * c;
+    if (disc < 0) return null;
+    disc = Math.sqrt(disc);
+    const t1 = (-b - disc) * 0.5;
+    if (t1 > 2) return t1;
+    return null;
+  }
+
+  function traceSunlightBeam() {
+    beamSegments = [];
+    solarReceiver.hit = false;
+
+    let ox = sunSource.x;
+    let oy = sunSource.y;
+    let dx = sunSource.dx;
+    let dy = sunSource.dy;
+    const maxBounces = 6;
+    const maxDist = 2400;
+    const colliders = getColliders();
+
+    for (let bounce = 0; bounce < maxBounces; bounce++) {
+      let bestT = maxDist;
+      let hitType = 'none';
+      let hitObj = null;
+
+      // Walls & machinery
+      for (const w of colliders) {
+        const t = rayRectIntersect(ox, oy, dx, dy, w.x, w.y, w.w, w.h);
+        if (t !== null && t < bestT) {
+          bestT = t;
+          hitType = 'wall';
+          hitObj = w;
+        }
+      }
+
+      // Parabolic mirrors
+      for (const m of parabolicMirrors) {
+        const t = rayCircleIntersect(ox, oy, dx, dy, m.x, m.y, m.r);
+        if (t !== null && t < bestT) {
+          bestT = t;
+          hitType = 'mirror';
+          hitObj = m;
+        }
+      }
+
+      // Solar receiver
+      const rt = rayCircleIntersect(ox, oy, dx, dy, solarReceiver.x, solarReceiver.y, solarReceiver.r);
+      if (rt !== null && rt < bestT) {
+        bestT = rt;
+        hitType = 'receiver';
+        hitObj = solarReceiver;
+      }
+
+      const ex = ox + dx * bestT;
+      const ey = oy + dy * bestT;
+      beamSegments.push({ x1: ox, y1: oy, x2: ex, y2: ey, hitType });
+
+      if (hitType === 'receiver') {
+        solarReceiver.hit = true;
+        break;
+      } else if (hitType === 'mirror') {
+        // Reflect ray using mirror's normal from its rotation angle
+        const rad = (hitObj.rotation * Math.PI) / 180;
+        let nx = Math.cos(rad);
+        let ny = Math.sin(rad);
+        const dot = dx * nx + dy * ny;
+        // Reflect off whichever face the beam hits
+        if (dot > 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const dDotN = dx * nx + dy * ny;
+        dx = dx - 2 * dDotN * nx;
+        dy = dy - 2 * dDotN * ny;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        ox = hitObj.x + dx * (hitObj.r + 2);
+        oy = hitObj.y + dy * (hitObj.r + 2);
+      } else {
+        break;
+      }
+    }
+  }
+
+  function updateSunlightAndReceiver(dt) {
+    traceSunlightBeam();
+    if (solarReceiver.hit) {
+      solarReceiver.charge = Math.min(100, solarReceiver.charge + 38 * dt);
+      if (solarReceiver.charge >= 100 && !solarReceiver.powered) {
+        solarReceiver.powered = true;
+        audio.playPickup(true);
+        emitSparks(solarReceiver.x, solarReceiver.y, 18);
+        showToast('SOLAR RECEIVER CHARGED! Reflected beam aligned.', 4.0);
+      }
+    } else if (!solarReceiver.powered) {
+      solarReceiver.charge = Math.max(0, solarReceiver.charge - 10 * dt);
+    }
+  }
+
+  function drawSunlightAndReceiver() {
+    // Solar receiver coil
+    const rx = solarReceiver.x;
+    const ry = solarReceiver.y;
+    const chargeRatio = solarReceiver.charge / 100;
+
+    ctx.save();
+    // Outer ring
+    ctx.fillStyle = '#1e242a';
+    ctx.beginPath();
+    ctx.arc(rx, ry, solarReceiver.r + 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = solarReceiver.powered ? '#7ef2a6' : (solarReceiver.hit ? '#ffe08a' : '#7a5233');
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Charge arc
+    if (chargeRatio > 0) {
+      ctx.strokeStyle = solarReceiver.powered ? '#7ef2a6' : '#f5b041';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(rx, ry, solarReceiver.r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+      ctx.stroke();
+    }
+
+    // Core lens
+    ctx.fillStyle = solarReceiver.powered ? '#9cf7bf' : (solarReceiver.hit ? '#ffd873' : '#2d3a45');
+    ctx.beginPath();
+    ctx.arc(rx, ry, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = solarReceiver.powered ? '#9cf7bf' : '#e0c07a';
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      solarReceiver.powered ? 'RECEIVER POWERED' : `RECEIVER ${Math.round(solarReceiver.charge)}%`,
+      rx,
+      ry - solarReceiver.r - 14
+    );
+    ctx.restore();
+
+    // Realistic multi-layer sunlight beam
+    if (beamSegments.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+
+    for (const seg of beamSegments) {
+      // Wide warm amber bloom
+      ctx.strokeStyle = 'rgba(255, 190, 70, 0.22)';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+
+      // Golden shaft
+      ctx.strokeStyle = 'rgba(255, 224, 130, 0.65)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+
+      // Bright white-gold core
+      ctx.strokeStyle = 'rgba(255, 252, 230, 0.92)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+
+      // Bounce flare
+      const flare = ctx.createRadialGradient(seg.x2, seg.y2, 2, seg.x2, seg.y2, 24);
+      flare.addColorStop(0, 'rgba(255, 245, 200, 0.95)');
+      flare.addColorStop(1, 'rgba(255, 190, 70, 0)');
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(seg.x2, seg.y2, 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function updateMirrorHud() {
     parabolicMirrors.forEach((m, i) => {
       const el = document.getElementById(`mirror-readout-${i}`);
@@ -936,6 +1143,7 @@
     }
 
     updateMirrors(dt);
+    updateSunlightAndReceiver(dt);
 
     // Interaction prompt check
     let promptText = '';
@@ -1403,6 +1611,17 @@
       lctx.fill();
     }
 
+    // Cut out light along the live sunlight beam
+    lctx.lineCap = 'round';
+    lctx.strokeStyle = 'rgba(0,0,0,0.68)';
+    lctx.lineWidth = 56;
+    for (const seg of beamSegments) {
+      lctx.beginPath();
+      lctx.moveTo(seg.x1 + offsetX, seg.y1 + offsetY);
+      lctx.lineTo(seg.x2 + offsetX, seg.y2 + offsetY);
+      lctx.stroke();
+    }
+
     // Player ambient visibility & flashlight cone
     if (player && mode === 'playing') {
       const px = player.x + offsetX;
@@ -1467,6 +1686,7 @@
     drawWalls();
     drawMachinery();
     drawMirrors();
+    drawSunlightAndReceiver();
     drawPickups();
     if (entity) drawEntity();
     if (player) drawPlayer();
