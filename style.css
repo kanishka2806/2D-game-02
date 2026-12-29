@@ -173,6 +173,62 @@ html, body {
   box-shadow: 0 0 12px rgba(72, 199, 116, 0.25);
 }
 
+.wind-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(14, 18, 22, 0.84);
+  border: 1px solid rgba(103, 216, 239, 0.35);
+  border-radius: 3px;
+}
+
+.wind-arrow {
+  display: inline-block;
+  font-size: 16px;
+  color: var(--cyan);
+  transition: transform 0.25s linear, color 0.25s ease;
+}
+
+.wind-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.wind-label {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.wind-value {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.wind-badge.gust {
+  border-color: rgba(245, 176, 65, 0.65);
+}
+
+.wind-badge.gust .wind-arrow,
+.wind-badge.gust .wind-value {
+  color: var(--amber);
+}
+
+.wind-badge.storm {
+  border-color: rgba(217, 70, 70, 0.75);
+}
+
+.wind-badge.storm .wind-arrow,
+.wind-badge.storm .wind-value {
+  color: var(--danger);
+}
+
 .icon-btn {
   pointer-events: auto;
   cursor: pointer;

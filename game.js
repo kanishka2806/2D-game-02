@@ -640,6 +640,55 @@
     ctx.restore();
   }
 
+  // Dynamic wind system (direction & strength affecting mirror stability)
+  const wind = {
+    angle: 0,           // radians
+    targetAngle: 0,
+    speed: 12,          // km/h
+    targetSpeed: 14,
+    timer: 5.5
+  };
+
+  function getCardinalDir(rad) {
+    const dirs = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+    const deg = ((rad * 180) / Math.PI + 360) % 360;
+    return dirs[Math.round(deg / 45) % 8];
+  }
+
+  function updateWind(dt) {
+    wind.timer -= dt;
+    if (wind.timer <= 0) {
+      wind.timer = 4.5 + Math.random() * 6;
+      wind.targetAngle = Math.random() * Math.PI * 2;
+      // Vary between calm (6-18), gusty (20-36), and strong storm (38-58)
+      const roll = Math.random();
+      wind.targetSpeed = roll < 0.45 ? 6 + Math.random() * 12 : (roll < 0.8 ? 20 + Math.random() * 16 : 38 + Math.random() * 20);
+    }
+
+    // Smoothly interpolate wind angle & speed
+    let diff = wind.targetAngle - wind.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    wind.angle += diff * Math.min(1, dt * 0.45);
+    wind.speed += (wind.targetSpeed - wind.speed) * Math.min(1, dt * 0.6);
+
+    // Update HUD indicator
+    const windHud = document.getElementById('wind-hud');
+    const windArrow = document.getElementById('wind-arrow');
+    const windDir = document.getElementById('wind-dir');
+    const windStrength = document.getElementById('wind-strength');
+    if (windHud && windArrow && windDir && windStrength) {
+      const deg = (wind.angle * 180) / Math.PI;
+      windArrow.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      windDir.textContent = getCardinalDir(wind.angle);
+      const kmh = Math.round(wind.speed);
+      const label = kmh >= 36 ? 'STORM' : (kmh >= 20 ? 'GUSTY' : 'CALM');
+      windStrength.textContent = `${kmh} km/h · ${label}`;
+      windHud.classList.toggle('gust', kmh >= 20 && kmh < 36);
+      windHud.classList.toggle('storm', kmh >= 36);
+    }
+  }
+
   function updateMirrorHud() {
     parabolicMirrors.forEach((m, i) => {
       const el = document.getElementById(`mirror-readout-${i}`);
@@ -697,6 +746,15 @@
       } else {
         m.tiltVel *= Math.exp(-tiltDamping * dt);
         if (Math.abs(m.tiltVel) < 0.25) m.tiltVel = 0;
+      }
+
+      // Wind destabilization: stronger gusts push/wobble unlocked mirrors
+      const windForce = Math.max(0, (wind.speed - 8) / 50);
+      if (windForce > 0) {
+        const gustWave = Math.sin(elapsedTime * (2.5 + windForce * 4) + i * 2.1);
+        const dirFactor = Math.sin(wind.angle - (m.rotation * Math.PI) / 180);
+        m.rotVel += (dirFactor * windForce * 16 + gustWave * windForce * 10) * dt;
+        m.tiltVel += (Math.cos(elapsedTime * 3.1 + i) * windForce * 6) * dt;
       }
 
       m.rotation = (m.rotation + m.rotVel * dt + 360) % 360;
@@ -1299,6 +1357,7 @@
       gameoverScreen.classList.remove('hidden');
     }
 
+    updateWind(dt);
     updateMirrors(dt);
     updateSunlightAndReceiver(dt);
 
