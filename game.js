@@ -1619,6 +1619,7 @@
 
     updateWind(dt);
     updateMechanicalObstaclesAndPlatforms(dt);
+    updateEnvHazards(dt);
     updateMirrors(dt);
     updateSunlightAndReceiver(dt);
     updateTutorialHud();
@@ -2045,10 +2046,108 @@
     alpha: 0.08 + (i % 3) * 0.03
   }));
 
-  function drawFactoryDetails() {
-    if (currentLevel !== 2) return;
+  // Environmental animations: swinging chains & unexpectedly moving mechanical arms
+  const swingingChains = [
+    { x: 520, y: 460, len: 92, phase: 0.2 },
+    { x: 1090, y: 440, len: 108, phase: 1.8 },
+    { x: 1410, y: 510, len: 86, phase: 3.1 },
+    { x: 760, y: 880, len: 96, phase: 4.5 }
+  ];
 
-    // Rotating & jammed rusty gears embedded in the factory floor
+  const mechanicalArms = [
+    { x: 740, y: 615, len: 82, angle: 0, targetAngle: 0, timer: 2.2 },
+    { x: 1180, y: 660, len: 86, angle: Math.PI, targetAngle: Math.PI, timer: 3.1 }
+  ];
+
+  function updateEnvHazards(dt) {
+    for (const arm of mechanicalArms) {
+      arm.timer -= dt;
+      if (arm.timer <= 0) {
+        arm.timer = 1.4 + Math.random() * 2.6;
+        arm.targetAngle = Math.random() * Math.PI * 2;
+      }
+      let diff = arm.targetAngle - arm.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      arm.angle += diff * Math.min(1, dt * 4.5);
+
+      // Collision detection against the player for the moving mechanical arm tip
+      if (player && mode === 'playing') {
+        const tipX = arm.x + Math.cos(arm.angle) * arm.len;
+        const tipY = arm.y + Math.sin(arm.angle) * arm.len;
+        const dist = Math.hypot(player.x - tipX, player.y - tipY);
+        if (dist < player.r + 14) {
+          const pushAng = Math.atan2(player.y - tipY, player.x - tipX);
+          player.vx += Math.cos(pushAng) * 260;
+          player.vy += Math.sin(pushAng) * 260;
+          screenShake = Math.max(screenShake, 7);
+          emitSparks(tipX, tipY, 8);
+          audio.playSpark();
+        }
+      }
+    }
+  }
+
+  function drawEnvHazards() {
+    // Swinging overhead chains (sway stronger during wind gusts)
+    const windBoost = wind.gustActive ? 0.24 : 0.08;
+    for (const ch of swingingChains) {
+      const sway = Math.sin(elapsedTime * (wind.gustActive ? 3.2 : 1.5) + ch.phase) * windBoost;
+      const ex = ch.x + Math.sin(sway) * ch.len;
+      const ey = ch.y + Math.cos(sway) * ch.len;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(110, 92, 78, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(ch.x, ch.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#4a3528';
+      ctx.beginPath();
+      ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Articulated rusty mechanical arms with collision claw tips
+    for (const arm of mechanicalArms) {
+      const tipX = arm.x + Math.cos(arm.angle) * arm.len;
+      const tipY = arm.y + Math.sin(arm.angle) * arm.len;
+      ctx.save();
+      // Base mount
+      ctx.fillStyle = '#2d231d';
+      ctx.strokeStyle = '#8c5630';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(arm.x, arm.y, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hydraulic arm strut
+      ctx.strokeStyle = '#6e4930';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(arm.x, arm.y);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+
+      // Hazard claw tip
+      ctx.fillStyle = '#d96b38';
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffe08a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawFactoryDetails() {
+    // Rotating & jammed rusty gears embedded in the floor (visible in all levels)
     for (const g of factoryGears) {
       ctx.save();
       ctx.translate(g.x, g.y);
@@ -2234,6 +2333,7 @@
     drawWalls();
     drawMachinery();
     drawMovingObstacles();
+    drawEnvHazards();
     drawMirrors();
     drawMirrorSwitch();
     drawSunlightAndReceiver();
