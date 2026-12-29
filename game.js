@@ -245,6 +245,37 @@
       gain.connect(this.master);
       osc.start(now);
       osc.stop(now + 0.72);
+    },
+    playSwitchClank() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      // Heavy mechanical lever thud
+      const thud = this.ctx.createOscillator();
+      const thudGain = this.ctx.createGain();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(165, now);
+      thud.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      thudGain.gain.setValueAtTime(0.28, now);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      thud.connect(thudGain);
+      thudGain.connect(this.master);
+      thud.start(now);
+      thud.stop(now + 0.17);
+
+      // Metallic ratchet gear clicks as panels snap +45 deg
+      [0.08, 0.16, 0.24].forEach((offset, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(420 + i * 95, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(140, now + offset + 0.05);
+        gain.gain.setValueAtTime(0.09, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.06);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.07);
+      });
     }
   };
 
@@ -360,6 +391,47 @@
     { id: 'M3', x: 1500, y: 650, r: 28, rotation: 255, tilt: 24, rotVel: 0, tiltVel: 0, crankAngle: 0 }
   ];
   let activeMirrorIndex = -1;
+
+  // Interactive mechanical switch: rotates all mirror panels exactly +45 degrees
+  const mirrorSwitch = { x: 805, y: 650, flipped: false, leverPos: -1 };
+
+  function drawMirrorSwitch() {
+    const s = mirrorSwitch;
+    const isNear = player && Math.hypot(player.x - s.x, player.y - s.y) < 62;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+
+    // Base plate
+    ctx.fillStyle = '#26201c';
+    ctx.strokeStyle = isNear ? '#f5b041' : '#7a5233';
+    ctx.lineWidth = isNear ? 2.5 : 2;
+    ctx.fillRect(-16, -20, 32, 40);
+    ctx.strokeRect(-16, -20, 32, 40);
+
+    // Slot track
+    ctx.fillStyle = '#0c0f12';
+    ctx.fillRect(-4, -13, 8, 26);
+
+    // Animated lever handle
+    const handleY = s.flipped ? 9 : -9;
+    ctx.strokeStyle = '#c49664';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, handleY);
+    ctx.stroke();
+    ctx.fillStyle = isNear ? '#ffe08a' : '#d96b38';
+    ctx.beginPath();
+    ctx.arc(0, handleY, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = isNear ? '#ffe08a' : 'rgba(200, 215, 225, 0.75)';
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('45° SWITCH', 0, -26);
+    ctx.restore();
+  }
 
   // Sunlight source (west broken skylight) & Solar Receiver target
   const sunSource = { x: 40, y: 690, dx: 1, dy: 0 };
@@ -946,6 +1018,21 @@
   function triggerInteract() {
     if (mode !== 'playing') return;
 
+    // Interactive +45° mechanical mirror switch
+    if (Math.hypot(player.x - mirrorSwitch.x, player.y - mirrorSwitch.y) < 62) {
+      mirrorSwitch.flipped = !mirrorSwitch.flipped;
+      audio.playSwitchClank();
+      emitSparks(mirrorSwitch.x, mirrorSwitch.y, 10);
+      for (const m of parabolicMirrors) {
+        m.rotation = (m.rotation + 45) % 360;
+        m.crankAngle += Math.PI * 0.6;
+        m.rotVel = 0;
+      }
+      updateMirrorHud();
+      showToast('SWITCH ACTIVATED: Mirror panels rotated +45°.', 2.4);
+      return;
+    }
+
     // Pick up solar cells
     for (const c of cells) {
       if (!c.collected && Math.hypot(player.x - c.x, player.y - c.y) < 56) {
@@ -1217,7 +1304,9 @@
 
     // Interaction prompt check
     let promptText = '';
-    if (activeMirrorIndex !== -1) {
+    if (Math.hypot(player.x - mirrorSwitch.x, player.y - mirrorSwitch.y) < 62) {
+      promptText = '[E] PULL SWITCH (ROTATE MIRRORS +45°)';
+    } else if (activeMirrorIndex !== -1) {
       const m = parabolicMirrors[activeMirrorIndex];
       promptText = `${m.id} — [Q/R] ROTATE · [Z/X] TILT`;
     }
@@ -1756,6 +1845,7 @@
     drawWalls();
     drawMachinery();
     drawMirrors();
+    drawMirrorSwitch();
     drawSunlightAndReceiver();
     drawPickups();
     if (entity) drawEntity();
