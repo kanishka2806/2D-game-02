@@ -353,6 +353,111 @@
   // Exit Airlock
   const exitDoor = { x: 890, y: 1210, w: 140, h: 32 };
 
+  // Three interactive parabolic mirrors (tilt & rotate)
+  const parabolicMirrors = [
+    { id: 'M1', x: 420, y: 690, r: 28, rotation: 35, tilt: 18 },
+    { id: 'M2', x: 960, y: 760, r: 28, rotation: 140, tilt: 32 },
+    { id: 'M3', x: 1500, y: 650, r: 28, rotation: 255, tilt: 24 }
+  ];
+  let activeMirrorIndex = -1;
+
+  function updateMirrorHud() {
+    parabolicMirrors.forEach((m, i) => {
+      const el = document.getElementById(`mirror-readout-${i}`);
+      if (!el) return;
+      const rot = Math.round(((m.rotation % 360) + 360) % 360);
+      const tilt = Math.round(m.tilt);
+      el.innerHTML = `${m.id} <span>ROT ${rot}°</span> <span>TILT ${tilt}°</span>`;
+      el.classList.toggle('active', i === activeMirrorIndex);
+    });
+  }
+
+  function updateMirrors(dt) {
+    activeMirrorIndex = -1;
+    if (!player || mode !== 'playing') return;
+
+    let closestDist = 86;
+    for (let i = 0; i < parabolicMirrors.length; i++) {
+      const m = parabolicMirrors[i];
+      const d = Math.hypot(player.x - m.x, player.y - m.y);
+      if (d < closestDist) {
+        closestDist = d;
+        activeMirrorIndex = i;
+      }
+    }
+
+    if (activeMirrorIndex !== -1) {
+      const m = parabolicMirrors[activeMirrorIndex];
+      const rotSpeed = 68;
+      const tiltSpeed = 42;
+      if (keys.has('KeyQ') || keys.has('BracketLeft')) m.rotation = (m.rotation - rotSpeed * dt + 360) % 360;
+      if (keys.has('KeyR') || keys.has('BracketRight')) m.rotation = (m.rotation + rotSpeed * dt) % 360;
+      if (keys.has('KeyZ')) m.tilt = Math.max(0, m.tilt - tiltSpeed * dt);
+      if (keys.has('KeyX')) m.tilt = Math.min(85, m.tilt + tiltSpeed * dt);
+    }
+
+    updateMirrorHud();
+  }
+
+  function drawMirrors() {
+    for (let i = 0; i < parabolicMirrors.length; i++) {
+      const m = parabolicMirrors[i];
+      const rad = (m.rotation * Math.PI) / 180;
+      const isNear = i === activeMirrorIndex;
+
+      // Subtle reflected solar/moonlight beam based on rotation & tilt
+      const beamLen = 140 + (85 - m.tilt) * 2.2;
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(rad);
+      const beamGrad = ctx.createLinearGradient(0, 0, beamLen, 0);
+      beamGrad.addColorStop(0, isNear ? 'rgba(245, 196, 86, 0.34)' : 'rgba(130, 195, 225, 0.2)');
+      beamGrad.addColorStop(1, 'rgba(130, 195, 225, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(beamLen, -34);
+      ctx.lineTo(beamLen, 34);
+      ctx.lineTo(0, 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rusty pedestal base
+      ctx.fillStyle = '#2d231d';
+      ctx.beginPath();
+      ctx.arc(0, 0, m.r - 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isNear ? '#f5b041' : '#7a5233';
+      ctx.lineWidth = isNear ? 3 : 2;
+      ctx.stroke();
+
+      // Parabolic curved dish (scales slightly with tilt for 3D feel)
+      const tiltScale = Math.max(0.45, Math.cos((m.tilt * Math.PI) / 180));
+      ctx.strokeStyle = isNear ? '#ffe08a' : '#8fd3e8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(-8, 0, 22 * tiltScale, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+
+      // Dish focal arm
+      ctx.strokeStyle = '#9aa8b2';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(18 * tiltScale, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Floating angle label above the mirror
+      const rotText = Math.round(((m.rotation % 360) + 360) % 360);
+      const tiltText = Math.round(m.tilt);
+      ctx.fillStyle = isNear ? '#ffe08a' : 'rgba(195, 225, 240, 0.78)';
+      ctx.font = '700 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${m.id}  ${rotText}° / T:${tiltText}°`, m.x, m.y - m.r - 8);
+    }
+  }
+
   // Dynamic entities & pickups (reset per run)
   let player = null;
   let entity = null;
@@ -830,9 +935,16 @@
       gameoverScreen.classList.remove('hidden');
     }
 
+    updateMirrors(dt);
+
     // Interaction prompt check
     let promptText = '';
-    for (const c of cells) {
+    if (activeMirrorIndex !== -1) {
+      const m = parabolicMirrors[activeMirrorIndex];
+      promptText = `${m.id} — [Q/R] ROTATE · [Z/X] TILT`;
+    }
+    if (!promptText) {
+      for (const c of cells) {
       if (!c.collected && Math.hypot(player.x - c.x, player.y - c.y) < 56) {
         promptText = '[E] RECOVER SOLAR CELL';
         break;
@@ -1278,6 +1390,19 @@
       }
     }
 
+    // Cut out soft glow around the 3 parabolic mirrors
+    for (const m of parabolicMirrors) {
+      const mx = m.x + offsetX;
+      const my = m.y + offsetY;
+      const g = lctx.createRadialGradient(mx, my, 8, mx, my, 125);
+      g.addColorStop(0, 'rgba(0,0,0,0.72)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      lctx.fillStyle = g;
+      lctx.beginPath();
+      lctx.arc(mx, my, 125, 0, Math.PI * 2);
+      lctx.fill();
+    }
+
     // Player ambient visibility & flashlight cone
     if (player && mode === 'playing') {
       const px = player.x + offsetX;
@@ -1341,6 +1466,7 @@
     drawExitDoor();
     drawWalls();
     drawMachinery();
+    drawMirrors();
     drawPickups();
     if (entity) drawEntity();
     if (player) drawPlayer();
