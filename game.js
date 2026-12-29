@@ -395,10 +395,14 @@
     player = {
       x: 960,
       y: 1120,
+      vx: 0,
+      vy: 0,
       r: 16,
       angle: -Math.PI / 2,
-      speed: 175,
-      sprintSpeed: 285,
+      speed: 185,
+      sprintSpeed: 295,
+      accel: 12,
+      friction: 10,
       stamina: 100,
       battery: 100,
       flashlightOn: true,
@@ -509,6 +513,10 @@
         else if (dy < 0) actor.y = c.y + c.h + actor.r;
       }
     }
+
+    // Clamp to playable world/screen boundaries
+    actor.x = Math.max(actor.r, Math.min(WORLD_W - actor.r, actor.x));
+    actor.y = Math.max(actor.r, Math.min(WORLD_H - actor.r, actor.y));
   }
 
   // Line-of-sight check (simple stepped ray)
@@ -664,7 +672,7 @@
     // Screen shake decay
     screenShake = Math.max(0, screenShake - dt * 24);
 
-    // Player movement
+    // Smooth velocity-based player movement (WASD + Arrow keys)
     let ix = 0;
     let iy = 0;
     if (keys.has('KeyW') || keys.has('ArrowUp')) iy -= 1;
@@ -679,9 +687,25 @@
       const len = Math.hypot(ix, iy);
       ix /= len;
       iy /= len;
-      const spd = sprinting ? player.sprintSpeed : player.speed;
-      moveWithCollisions(player, ix * spd * dt, iy * spd * dt);
+    }
 
+    const targetSpeed = sprinting ? player.sprintSpeed : player.speed;
+    const targetVx = ix * targetSpeed;
+    const targetVy = iy * targetSpeed;
+    const rate = moving ? player.accel : player.friction;
+    const blend = Math.min(1, rate * dt);
+
+    player.vx += (targetVx - player.vx) * blend;
+    player.vy += (targetVy - player.vy) * blend;
+
+    if (Math.hypot(player.vx, player.vy) < 1 && !moving) {
+      player.vx = 0;
+      player.vy = 0;
+    }
+
+    moveWithCollisions(player, player.vx * dt, player.vy * dt);
+
+    if (moving) {
       player.stepTimer -= dt;
       if (player.stepTimer <= 0) {
         audio.playStep(sprinting);
