@@ -548,9 +548,14 @@
       if (solarReceiver.charge >= 100 && !solarReceiver.powered) {
         solarReceiver.powered = true;
         tutorialProgress.poweredReceiver = true;
-        audio.playPickup(true);
-        emitSparks(solarReceiver.x, solarReceiver.y, 24);
-        showToast('SOLAR RECEIVER ACTIVATED! Energy fully restored.', 4.2);
+        audio.playAirlock();
+        emitSparks(solarReceiver.x, solarReceiver.y, 28);
+        mode = 'victory';
+        hud.classList.add('hidden');
+        victoryScreen.classList.remove('hidden');
+        const mins = Math.floor(runTime / 60);
+        const secs = Math.floor(runTime % 60).toString().padStart(2, '0');
+        victoryStats.textContent = `Tutorial Level Complete! You aligned all 3 parabolic mirrors and charged the Solar Receiver to 100% in ${mins}:${secs}.`;
       }
     } else if (!solarReceiver.powered) {
       solarReceiver.charge = Math.max(0, solarReceiver.charge - 10 * dt);
@@ -711,12 +716,13 @@
       }
     } else {
       wind.timer -= dt;
+      // Gentle tutorial-level wind bursts (easy to recover from)
       if (wind.timer <= 0) {
         // Queue an unpredictable gust with a 2.2s visual warning before it begins
         wind.warning = true;
         wind.warningTimer = 2.2;
         wind.nextAngle = Math.random() * Math.PI * 2;
-        wind.nextSpeed = 30 + Math.random() * 28;
+        wind.nextSpeed = 18 + Math.random() * 14;
       }
     }
 
