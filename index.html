@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SOLAR LAB 09 — Abandoned Solar Laboratory</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Subtle atmospheric overlay -->
+    <div id="vignette"></div>
+    <div id="damage-flash"></div>
+
+    <!-- Minimal HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="hud-group">
+          <span class="hud-label">SOLAR CELLS</span>
+          <div id="cells-display" class="cells-row">
+            <span class="cell-slot"></span>
+            <span class="cell-slot"></span>
+            <span class="cell-slot"></span>
+          </div>
+        </div>
+        <div class="hud-group">
+          <span class="hud-label">FLASHLIGHT <kbd>F</kbd></span>
+          <div class="bar-track">
+            <div id="battery-bar" class="bar-fill battery"></div>
+          </div>
+        </div>
+        <div class="hud-group">
+          <span class="hud-label">STAMINA <kbd>SHIFT</kbd></span>
+          <div class="bar-track">
+            <div id="stamina-bar" class="bar-fill stamina"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div id="objective-text" class="objective-badge">FIND 3 SOLAR CELLS</div>
+        <button id="mute-btn" class="icon-btn" title="Toggle Audio (M)">SFX: ON</button>
+      </div>
+
+      <div id="interaction-prompt" class="hidden"></div>
+      <div id="toast-message" class="hidden"></div>
+    </div>
+
+    <!-- Start / Title Screen -->
+    <div id="title-screen" class="overlay">
+      <div class="overlay-card">
+        <div class="eyebrow">SECTOR 09 // CONTAINMENT BREACH</div>
+        <h1 class="game-title">SOLAR<span>LAB</span> 09</h1>
+        <p class="game-subtitle">
+          Power failed in the abandoned solar research facility. Recover the
+          <strong>3 Solar Fusion Cells</strong> scattered among the rusty machinery
+          and escape through the south airlock.
+        </p>
+        <div class="controls-grid">
+          <div><kbd>WASD</kbd> / <kbd>ARROWS</kbd> Move</div>
+          <div><kbd>MOUSE</kbd> Aim Flashlight</div>
+          <div><kbd>F</kbd> / <kbd>RMB</kbd> Toggle Light</div>
+          <div><kbd>SHIFT</kbd> Sprint (Noisy)</div>
+          <div><kbd>E</kbd> Interact / Pickup</div>
+          <div><kbd>M</kbd> Mute Audio</div>
+        </div>
+        <p class="warning-line">Avoid shattered glass near the broken windows. It listens.</p>
+        <button id="start-btn" class="primary-btn">ENTER THE LABORATORY</button>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="overlay-card danger">
+        <div class="eyebrow">SIGNAL LOST</div>
+        <h2 class="status-title">CONSUMED</h2>
+        <p id="gameover-reason" class="game-subtitle">
+          The thing in the dark found you before the airlock opened.
+        </p>
+        <button id="retry-btn" class="primary-btn">TRY AGAIN</button>
+      </div>
+    </div>
+
+    <!-- Victory Screen -->
+    <div id="victory-screen" class="overlay hidden">
+      <div class="overlay-card success">
+        <div class="eyebrow">AIRLOCK SEALED</div>
+        <h2 class="status-title">ESCAPED</h2>
+        <p id="victory-stats" class="game-subtitle">
+          Emergency power restored. You made it out of Solar Lab 09 alive.
+        </p>
+        <button id="play-again-btn" class="primary-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
