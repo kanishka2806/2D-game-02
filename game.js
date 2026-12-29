@@ -1162,9 +1162,55 @@
     }
   }
 
+  // Moving mechanical obstacles (sliding shutters that block sunlight beam & require timing)
+  const movingObstacles = [
+    { x: 640, y: 580, w: 26, h: 120, baseY: 580, range: 110, speed: 1.05, phase: 0 },
+    { x: 1210, y: 520, w: 26, h: 130, baseY: 520, range: 125, speed: 0.85, phase: 2.1 }
+  ];
+
+  // Rotating mirror platform speeds (slow motorized turntables in Level 2)
+  function updateMechanicalObstaclesAndPlatforms(dt) {
+    for (const o of movingObstacles) {
+      o.y = o.baseY + Math.sin(elapsedTime * o.speed + o.phase) * o.range;
+    }
+
+    if (currentLevel === 2) {
+      // Gently rotate mirror platforms in the abandoned factory for timing puzzles
+      parabolicMirrors[1].rotation = (parabolicMirrors[1].rotation + 8.5 * dt) % 360;
+      parabolicMirrors[2].rotation = (parabolicMirrors[2].rotation - 6.5 * dt + 360) % 360;
+    }
+  }
+
+  function drawMovingObstacles() {
+    for (const o of movingObstacles) {
+      ctx.save();
+      // Rail track
+      ctx.strokeStyle = 'rgba(130, 95, 65, 0.35)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(o.x + o.w / 2, o.baseY - o.range);
+      ctx.lineTo(o.x + o.w / 2, o.baseY + o.range + o.h);
+      ctx.stroke();
+
+      // Heavy iron shutter
+      ctx.fillStyle = '#33251f';
+      ctx.strokeStyle = '#9c5c32';
+      ctx.lineWidth = 2;
+      ctx.fillRect(o.x, o.y, o.w, o.h);
+      ctx.strokeRect(o.x, o.y, o.w, o.h);
+
+      // Hazard stripes
+      ctx.fillStyle = 'rgba(245, 176, 65, 0.45)';
+      for (let sy = o.y + 8; sy < o.y + o.h - 10; sy += 22) {
+        ctx.fillRect(o.x + 4, sy, o.w - 8, 8);
+      }
+      ctx.restore();
+    }
+  }
+
   // Collision helpers
   function getColliders() {
-    return walls.concat(machinery);
+    return walls.concat(machinery).concat(movingObstacles);
   }
 
   function circleIntersectsRect(cx, cy, cr, rx, ry, rw, rh) {
@@ -1528,6 +1574,7 @@
     }
 
     updateWind(dt);
+    updateMechanicalObstaclesAndPlatforms(dt);
     updateMirrors(dt);
     updateSunlightAndReceiver(dt);
     updateTutorialHud();
@@ -2142,6 +2189,7 @@
     drawExitDoor();
     drawWalls();
     drawMachinery();
+    drawMovingObstacles();
     drawMirrors();
     drawMirrorSwitch();
     drawSunlightAndReceiver();
